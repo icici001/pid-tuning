@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PID 整定 · 照着趋势图出数</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#1b2537; --panel2:#243049; --line:#33415c;
+    --ink:#eef3fb; --muted:#9db0cc; --accent:#57b3ff; --ok:#43d19e; --warn:#ffbe4d; --hot:#ff7a6b;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:linear-gradient(180deg,#0b1220,#0f172a 40%,#0d1526);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:860px;margin:0 auto;padding:22px 16px 60px}
+  h1{font-size:22px;margin:0 0 6px;letter-spacing:.5px}
+  .sub{color:var(--muted);font-size:13.5px;line-height:1.6;margin:0 0 18px}
+  .tag{display:inline-block;background:#1d3a5c;color:#8ecbff;border-radius:6px;padding:2px 8px;font-size:12px;margin-right:6px}
+  .tabs{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+  .tab{
+    flex:1 1 auto;min-width:140px;cursor:pointer;border:1px solid var(--line);
+    background:var(--panel);color:var(--muted);padding:10px 12px;border-radius:10px;
+    font-size:14px;text-align:center;transition:.15s;
+  }
+  .tab.on{background:#1e3c5e;border-color:#3f7fbf;color:#dcefff;font-weight:600}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:16px 16px 18px;margin:0 0 14px;
+  }
+  .card h2{font-size:15px;margin:0 0 12px;color:#cfe4ff;font-weight:600}
+  .card h2 .n{
+    display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;
+    background:#2b5c8f;color:#fff;border-radius:50%;font-size:12px;margin-right:7px;
+  }
+  .kv{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13.5px;color:var(--muted);line-height:1.9}
+  .kv b{color:#dfeaf8;font-weight:600}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+  label.lbl{font-size:14px;color:#d6e4f6;flex:1 1 200px;line-height:1.5}
+  .hint{font-size:12.5px;color:var(--muted);margin:-4px 0 8px;line-height:1.6}
+  input[type=number]{
+    width:110px;background:#101a2b;border:1px solid var(--line);color:#fff;
+    border-radius:8px;padding:9px 10px;font-size:16px;text-align:right;font-family:inherit;
+  }
+  input[type=number]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px #57b3ff33}
+  .unit{color:var(--muted);font-size:13px;margin-left:-4px}
+  .radios{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 0}
+  .radios label{
+    cursor:pointer;border:1px solid var(--line);background:#16202f;border-radius:9px;
+    padding:9px 12px;font-size:13.5px;color:#c7d7ea;display:flex;gap:7px;align-items:center;
+  }
+  .radios input{accent-color:var(--accent)}
+  .radios label.on{border-color:#3f7fbf;background:#1b2f47;color:#e6f2ff}
+  .live{background:#121d2f;border:1px dashed #33507a;border-radius:10px;padding:10px 12px;font-size:14px;color:#bcd4ef;margin-top:10px}
+  .live b{color:#7fd0ff;font-size:17px}
+  .res{display:grid;grid-template-columns:1fr;gap:10px}
+  .resline{
+    display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+    background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 14px;
+  }
+  .resline.best{border-color:#2f8f6c;background:#16302a}
+  .resline .name{font-size:13px;color:var(--muted);width:100%;margin-bottom:2px}
+  .num{font-size:28px;font-weight:700;letter-spacing:.5px;color:#fff}
+  .num small{font-size:13px;font-weight:500;color:var(--muted);margin-left:2px}
+  .sep{color:#4a5b74;font-size:20px}
+  .pill{font-size:11.5px;padding:2px 7px;border-radius:20px;background:#2b3d57;color:#a9c4e3}
+  .pill.ok{background:#1d4d3c;color:#7fe0bb}
+  .foot{font-size:12.5px;color:var(--muted);line-height:1.8;margin-top:10px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:9px 8px;border-bottom:1px solid #2a3850;text-align:left}
+  th{color:#9fb6d4;font-weight:500;font-size:12.5px;background:#172234}
+  td b{color:#fff}
+  .copy{
+    margin-top:14px;width:100%;padding:13px;border-radius:10px;border:none;cursor:pointer;
+    background:linear-gradient(90deg,#2d6fa8,#2f8f6c);color:#fff;font-size:15px;font-weight:600;font-family:inherit;
+  }
+  .copy:active{transform:translateY(1px)}
+  .warnbox{background:#2e2515;border:1px solid #6a5224;border-radius:10px;padding:12px 14px;font-size:13px;color:#ffd79a;line-height:1.7}
+  .hide{display:none}
+  .swap{display:flex;gap:8px;margin:8px 0 0}
+  .swap label{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PID 整定 · 照着趋势图出数</h1>
+  <p class="sub">不用记公式。在趋势图上量两个东西——<b>振荡周期</b>和<b>现在的比例度</b>——下面直接给能填进中控 DCS 的 PB(%) / TI(s) / TD(s)。<br><a href="./index.html" style="color:#57b3ff">← 看符号公式（无数字版）</a></p>
+
+  <div class="tabs">
+    <div class="tab on" data-view="v1">① 看趋势图定参数</div>
+    <div class="tab" data-view="v2">② 现场试验法</div>
+    <div class="tab" data-view="v3">③ 查表 · 单位 · 投运</div>
+  </div>
+
+  <!-- ===== 视图1：看趋势图 ===== -->
+  <div id="v1">
+    <div class="card">
+      <h2>怎么用（三步）</h2>
+      <div class="kv">
+        <span>① 打开回路的趋势，量出<b>一个振荡周期</b></span>
+        <span>② 看波形是<b>等幅</b>还是<b>4:1 衰减</b></span>
+        <span>③ 抄下 DCS 里<b>当前的 PB</b></span>
+      </div>
+      <div class="kv" style="margin-top:6px">
+        <span>三样填进去，下面直接给 <b>PB % / TI s / TD s</b>，单位与中控一致。</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">1</span>量出“一个周期有多长”</h2>
+      <p class="hint">在这一段曲线上找相邻两个<b>尖尖（波峰）</b>，看它们横着隔了多久。尖太密不好认，就往多了数：数 10 个尖，看这一段总共占了多少分钟，再除一除。</p>
+
+      <div class="row">
+        <label class="lbl">我一共数了 <b>几个尖</b></label>
+        <input type="number" id="peaks" value="10" min="2" step="1">
+        <span class="unit">个</span>
+      </div>
+      <div class="row">
+        <label class="lbl">这些尖前后一共占了 <b>多少分钟</b></label>
+        <input type="number" id="totalMin" value="10" min="0.1" step="0.1">
+        <span class="unit">分钟</span>
+      </div>
+      <div class="live" id="liveT">一个周期 ≈ <b>60</b> 秒</div>
+
+      <div class="swap">
+        <label>懒得数？也可以直接填一个周期的分钟数 →</label>
+      </div>
+      <div class="row">
+        <label class="lbl">一个周期（尖到尖）约</label>
+        <input type="number" id="oneCycle" value="1" min="0.05" step="0.1">
+        <span class="unit">分钟</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">2</span>这段曲线是“怎么振”的</h2>
+      <p class="hint">看尖的高度：<b>一直一样高</b> → 等幅振荡；<b>一次比一次矮，第四下大约剩四分之一</b> → 4:1 衰减。</p>
+      <div class="radios">
+        <label class="on"><input type="radio" name="osc" value="equal" checked> 等幅（高矮一直不变）</label>
+        <label><input type="radio" name="osc" value="decay"> 4:1 衰减（越振越小）</label>
+        <label><input type="radio" name="osc" value="unsure"> 看不准 · 按等幅保守算</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">3</span>DCS 里现在的 PB 填的是多少</h2>
+      <p class="hint">打开这个回路的 PID 参数画面，找“PB / 比例度 / P”那一栏的百分数，原样抄过来。这个数决定“往大调几倍”。</p>
+      <div class="row">
+        <label class="lbl">当前 PB（比例度）</label>
+        <input type="number" id="pbNow" value="" placeholder="比如 25" min="1" max="500" step="0.5">
+        <span class="unit">%</span>
+      </div>
+      <div class="radios">
+        <label class="on"><input type="checkbox" id="pbUnknown" checked> 现在拿不到这个数，先给一组稳妥起步值</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>结果 · 直接抄进 DCS</h2>
+      <div class="res" id="res"></div>
+      <div class="foot" id="resNote"></div>
+      <button class="copy" id="copyBtn">复制这组数</button>
+    </div>
+
+    <div class="card">
+      <h2>顺手换算一下振幅（判断该不该动手）</h2>
+      <div class="row">
+        <label class="lbl">这块表 PV 满量程</label>
+        <input type="number" id="pvSpan" value="1" min="0.01" step="0.1">
+        <span class="unit">MPa</span>
+      </div>
+      <div class="row">
+        <label class="lbl">曲线上一个周期上下摆动，大约占满量程的</label>
+        <input type="number" id="ampPct" value="2" min="0.01" step="0.1">
+        <span class="unit">%（峰值到峰值）</span>
+      </div>
+      <div class="live" id="liveAmp">峰峰值 ≈ <b>0.08</b> MPa，即 <b>±0.04</b> MPa</div>
+      <div class="foot">经验线：压差/压力回路，波动在 ±1% 量程以内且阀门不来回磨，可以接受；超过 ±2%，或者阀杆一直在动（听得到、摸得到），就必须整。</div>
+    </div>
+  </div>
+
+  <!-- ===== 视图2：试验法 ===== -->
+  <div id="v2" class="hide">
+    <div class="card">
+      <h2><span class="n">A</span>临界比例度法（最稳，推荐）</h2>
+      <p class="hint">① 先投纯比例：<b>TI 打到最大</b>（或积分切掉）、<b>TD 设 0</b>；② PB 每次往小调 10~20%，等曲线稳定；③ 一直到曲线开始<b>等幅振荡不停</b>为止——这时的 PB 叫 PBk，振荡一上一下的时间叫 Tk；④ 把 PB 调回大一点，按下面出数。</p>
+      <div class="row">
+        <label class="lbl">开始等幅振荡时的 PB（PBk）</label>
+        <input type="number" id="pbk" value="20" step="0.5"><span class="unit">%</span>
+      </div>
+      <div class="row">
+        <label class="lbl">这时振荡一上一下的时间（Tk）</label>
+        <input type="number" id="tk" value="60" step="1"><span class="unit">秒</span>
+      </div>
+      <div class="res" id="resA"></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">B</span>4:1 衰减曲线法（不想让装置真振荡就用这个）</h2>
+      <p class="hint">同样先纯比例，PB 往小调到曲线出现<b>衰减</b>：第一个峰高、第二个峰约是它的 1/4（4:1）。这时的 PB 叫 PBs，两个峰之间的时间叫 Ts。</p>
+      <div class="row">
+        <label class="lbl">4:1 衰减时的 PB（PBs）</label>
+        <input type="number" id="pbs" value="25" step="0.5"><span class="unit">%</span>
+      </div>
+      <div class="row">
+        <label class="lbl">两个峰之间的时间（Ts）</label>
+        <input type="number" id="ts" value="60" step="1"><span class="unit">秒</span>
+      </div>
+      <div class="res" id="resB"></div>
+    </div>
+  </div>
+
+  <!-- ===== 视图3：查表 ===== -->
+  <div id="v3" class="hide">
+    <div class="card">
+      <h2>常见回路起步参考值（中控 DCS，TI/TD 选“秒”）</h2>
+      <table>
+        <thead><tr><th>回路类型</th><th>PB %</th><th>TI s</th><th>TD s</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td>流量</td><td><b>80~120</b></td><td><b>15~30</b></td><td><b>0</b></td><td>噪声大，微分一律不投</td></tr>
+          <tr><td>压差 / 过滤器</td><td><b>40~60</b></td><td><b>60~120</b></td><td><b>0</b></td><td>先 50% / 90 s 起</td></tr>
+          <tr><td>压力</td><td><b>40~70</b></td><td><b>60~180</b></td><td><b>0</b></td><td>有缓冲罐可适当加强</td></tr>
+          <tr><td>液位</td><td><b>30~60</b></td><td><b>300~900</b></td><td><b>0</b></td><td>可纯比例，防积分饱和</td></tr>
+          <tr><td>温度（一般）</td><td><b>25~40</b></td><td><b>300~900</b></td><td><b>60~180</b></td><td>唯一建议投微分的场合</td></tr>
+          <tr><td>温度（大滞后）</td><td><b>15~25</b></td><td><b>600~1200</b></td><td><b>120~300</b></td><td>加热炉出口、反应器</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>填进 DCS 时注意四件事</h2>
+      <div class="foot" style="font-size:13.5px;color:#cfdcee">
+        1. 中控里 <b>TI、TD 的单位要选“秒”</b>，别把分钟当秒填。<br>
+        2. <b>PB 是百分数</b>，比例增益 Kc = 100/PB；PB 越大，动作越温柔。<br>
+        3. 先投 <b>PI</b>。压差、压力、流量这类快回路，<b>微分不要投</b>（TD=0）。<br>
+        4. <b>抗积分饱和要开</b>：MV 一旦长时间顶在 0% 或 100%，积分会积成一大坨，回程必甩一下。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>调完怎么看对不对</h2>
+      <div class="warnbox">
+        投运后盯 2~3 个周期（约 5 分钟）：<br>
+        · 还在等幅振 → PB 再加 10%（50→55→60），TI 同步加长 20%，一轮一轮来；<br>
+        · 锯齿变尖、阀动作还频繁 → 多半是<b>阀门粘滞</b>，光调参数压不住，叫仪表查定位器；<br>
+        · 曲线变缓但回不到设定值 → TI 太长，缩短 20%；<br>
+        · 一次大扰动后长时间不过头也不回位 → 开抗积分饱和、检查 MV 是否又顶死。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var r5 = function(v){                       // TI 取整：≥60 秒按整 10 秒，小的按整 5 秒
+    return v >= 60 ? Math.max(10, Math.round(v/10)*10) : Math.max(5, Math.round(v/5)*5);
+  };
+  var r1 = function(v){ return Math.max(1, Math.round(v)); };       // TD 取整秒
+  var rp = function(v){ return Math.max(1, Math.round(v*10)/10); }; // PB 一位小数
+
+  // tabs
+  var tabs = document.querySelectorAll('.tab');
+  tabs.forEach(function(t){
+    t.addEventListener('click', function(){
+      tabs.forEach(function(x){ x.classList.remove('on'); });
+      t.classList.add('on');
+      ['v1','v2','v3'].forEach(function(v){ $(v).classList.add('hide'); });
+      $(t.dataset.view).classList.remove('hide');
+    });
+  });
+
+  // radio 高亮
+  document.querySelectorAll('.radios').forEach(function(box){
+    box.addEventListener('change', function(){
+      box.querySelectorAll('label').forEach(function(l){
+        var i = l.querySelector('input');
+        l.classList.toggle('on', i.type === 'checkbox' ? i.checked : i.checked);
+      });
+    });
+  });
+
+  function oscType(){
+    var el = document.querySelector('input[name=osc]:checked');
+    return el ? el.value : 'equal';
+  }
+
+  var SRC = 'peaks';   // peaks = 按数波峰算；one = 按直接填的周期算
+
+  function readT(){
+    if (SRC === 'one') return (+$('oneCycle').value || 1.8) * 60;
+    var n = +$('peaks').value || 2;
+    var tot = +$('totalMin').value || 1;
+    return tot * 60 / Math.max(1, n - 1);
+  }
+
+  function line(cls, name, pb, ti, td, tag){
+    var h = '<div class="resline ' + (cls||'') + '">';
+    h += '<div class="name">' + name + (tag ? ' <span class="pill ' + (cls==='best'?'ok':'') + '">' + tag + '</span>' : '') + '</div>';
+    h += '<span class="num">' + pb + '<small>%</small></span><span class="sep">|</span>';
+    h += '<span class="num">' + ti + '<small>s</small></span><span class="sep">|</span>';
+    h += '<span class="num">' + td + '<small>s</small></span>';
+    h += '<div class="name" style="margin:6px 0 0">PB %　　TI 积分时间 s　　TD 微分时间 s</div>';
+    h += '</div>';
+    return h;
+  }
+
+  function paint(){
+    // 周期读值
+    var Tp = readT();
+    if (SRC === 'one'){
+      $('liveT').innerHTML = '一个周期 ≈ <b>' + Math.round(Tp) + '</b> 秒（按你直接填的分钟数）';
+    } else {
+      $('liveT').innerHTML = '一个周期 ≈ <b>' + Math.round(Tp) + '</b> 秒（约 ' + (Tp/60).toFixed(1) + ' 分钟）';
+    }
+    if (document.activeElement !== $('oneCycle')){
+      $('oneCycle').value = (Tp/60).toFixed(Tp/60 < 10 ? 1 : 0);
+    }
+
+    var T = Tp;
+    var pbNow = parseFloat($('pbNow').value);
+    var unknown = $('pbUnknown').checked;
+    var kind = oscType();
+    var html = '', note = '';
+
+    if (unknown || !pbNow || pbNow <= 0){
+      var ti = r5(0.85 * T), td = 0;
+      var pbStart = 50;
+      html += line('best', '建议先投 PI（比例+积分）', pbStart, ti, td, '起步参考值');
+      html += line('', '备选 PID（一般不用）', pbStart, r5(0.5*T), r1(0.125*T), '快回路不建议投微分');
+      note = '没拿到当前 PB，所以 PB 给的是压差/压力类回路的稳妥起步值 50%（比例增益 Kc=2）。TI 按图上周期算：0.85×' + Math.round(T) + '=' + Math.round(0.85*T) + ' 秒，取整给你 ' + r5(0.85*T) + ' 秒。<br>拿到当前 PB 后把上面那个勾去掉，这里会改成精确倍数（PB×2.2）。';
+    } else {
+      if (kind === 'decay'){
+        // 4:1 衰减曲线法：当前 PB = PBs, 当前周期 = Ts
+        html += line('best', 'PI（比例+积分）', rp(1.2*pbNow), r5(0.5*T), 0, '4:1 衰减法');
+        html += line('', 'PID', rp(0.8*pbNow), r5(0.3*T), r1(0.1*T), '4:1 衰减法');
+        note = '按 4:1 衰减曲线法：你现在这个 PB=' + pbNow + '% 是“4:1 衰减”状态下的值，PI 取 1.2 倍 = ' + rp(1.2*pbNow) + '%，TI 取 0.5×周期 = ' + r5(0.5*T) + ' 秒。';
+      } else {
+        // 等幅振荡 = 临界比例度法，当前 PB ≈ PBk
+        html += line('best', 'PI（比例+积分）', rp(2.2*pbNow), r5(0.85*T), 0, '临界比例度法');
+        html += line('', 'PID', rp(1.7*pbNow), r5(0.5*T), r1(0.125*T), '临界比例度法');
+        html += line('', 'P（纯比例，最保守）', rp(2.0*pbNow), 0, 0, '只作过渡');
+        note = '曲线是等幅振荡，说明当前 PB=' + pbNow + '% 已经接近临界值，所以先把它放大：PB×2.2 = ' + rp(2.2*pbNow) + '%，TI=0.85×' + Math.round(T) + '=' + Math.round(0.85*T) + ' 秒取 ' + r5(0.85*T) + ' 秒。';
+      }
+      if (kind === 'unsure'){
+        note += '<br>你选了“看不准”，按等幅（保守）处理；若实际是 4:1 衰减，会偏保守一点，投上去先看 2 个周期再微调。';
+      }
+    }
+    $('res').innerHTML = html;
+    $('resNote').innerHTML = note;
+
+    // 振幅
+    var span = +$('pvSpan').value || 1;
+    var pct = +$('ampPct').value || 0;
+    var pp = span * pct / 100;
+    $('liveAmp').innerHTML = '峰峰值 ≈ <b>' + pp.toFixed(2) + '</b> MPa，即 <b>±' + (pp/2).toFixed(2) + '</b> MPa（占量程 ' + pct + '%）';
+
+    // 试验法两个
+    var pbk = +$('pbk').value || 0, tk = +$('tk').value || 0;
+    $('resA').innerHTML =
+      line('best','PI', rp(2.2*pbk), r5(0.85*tk), 0, '临界法') +
+      line('','PID', rp(1.7*pbk), r5(0.5*tk), r1(0.125*tk), '临界法');
+
+    var pbs = +$('pbs').value || 0, ts = +$('ts').value || 0;
+    $('resB').innerHTML =
+      line('best','PI', rp(1.2*pbs), r5(0.5*ts), 0, '4:1 法') +
+      line('','PID', rp(0.8*pbs), r5(0.3*ts), r1(0.1*ts), '4:1 法') +
+      line('','P（纯比例）', rp(1.0*pbs), 0, 0, '4:1 法');
+  }
+
+  ['pbNow','pvSpan','ampPct','pbk','tk','pbs','ts']
+    .forEach(function(id){ $(id).addEventListener('input', paint); });
+  $('pbUnknown').addEventListener('change', paint);
+  document.querySelectorAll('input[name=osc]').forEach(function(r){ r.addEventListener('change', paint); });
+
+  $('copyBtn').addEventListener('click', function(){
+    var best = document.querySelector('.resline.best');
+    if (!best) return;
+    var nums = best.querySelectorAll('.num');
+    var txt = 'PB=' + nums[0].firstChild.textContent.trim() + '%  TI=' + nums[1].firstChild.textContent.trim() + 's  TD=' + nums[2].firstChild.textContent.trim() + 's';
+    navigator.clipboard && navigator.clipboard.writeText(txt);
+    var b = $('copyBtn'); b.textContent = '已复制：' + txt;
+    setTimeout(function(){ b.textContent = '复制这组数'; }, 1800);
+  });
+
+  // 两种量周期的方式：谁最后被改，就以谁为准
+  $('peaks').addEventListener('input', function(){ SRC = 'peaks'; paint(); });
+  $('totalMin').addEventListener('input', function(){ SRC = 'peaks'; paint(); });
+  $('oneCycle').addEventListener('input', function(){ SRC = 'one'; paint(); });
+
+  paint();
+})();
+</script>
+</body>
+</html>

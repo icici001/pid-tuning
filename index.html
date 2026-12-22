@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PID 整定公式（无数字版）</title>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#151f31; --panel2:#1b273b; --line:#2c3c55;
+    --ink:#eaf1fa; --muted:#94a9c6; --accent:#5fb6ff; --ok:#43d19e; --warn:#ffbe4d;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:linear-gradient(180deg,#0a1018,#0b1220 45%,#0a1220);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.75;
+  }
+  .wrap{max-width:900px;margin:0 auto;padding:26px 18px 70px}
+  h1{font-size:23px;margin:0 0 8px;letter-spacing:.3px}
+  .sub{color:var(--muted);font-size:13.5px;margin:0 0 22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 15px}
+  .card h2{font-size:15.5px;margin:0 0 12px;color:#c9e2ff;font-weight:600;display:flex;gap:8px;align-items:center}
+  .card h2 i{font-style:normal;font-size:11.5px;color:#7fa6d2;background:#1c2c42;border:1px solid #2f4460;padding:1px 7px;border-radius:20px;font-weight:400}
+  .f{
+    display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;
+    background:#101a29;border:1px solid #223350;border-radius:10px;
+    padding:16px 12px;margin:12px 0;font-size:17px;
+    font-family:"Cambria Math",Cambria,"Times New Roman",Georgia,serif;
+  }
+  .v{font-style:italic;color:#9fd2ff;font-family:"Cambria Math",Cambria,Georgia,serif}
+  .op{color:#7f93ad}
+  .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 2px;font-size:.86em;line-height:1.25}
+  .frac .num{padding:0 5px;border-bottom:1.4px solid #7391b4}
+  .frac .den{padding:0 5px}
+  .sum{font-size:1.5em;line-height:1;position:relative;top:2px}
+  .sub2{font-size:.62em;vertical-align:sub;font-style:normal;color:#8fb2d4}
+  .sup2{font-size:.62em;vertical-align:super;font-style:normal;color:#8fb2d4}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin:10px 0 4px}
+  th,td{padding:9px 8px;border-bottom:1px solid #26344a;text-align:left}
+  th{background:#172234;color:#a3b8d4;font-weight:500;font-size:12.5px}
+  td b{color:#dcecff}
+  .dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:13.5px;margin:8px 0}
+  .dl dt{color:#9fd2ff;white-space:nowrap;font-family:"Cambria Math",Cambria,Georgia,serif;font-style:italic}
+  .dl dd{margin:0;color:#c7d6e8}
+  .note{font-size:13px;color:#b9cbe0;background:#132031;border-left:3px solid #3f7fbf;border-radius:0 8px 8px 0;padding:11px 14px;margin:12px 0 0}
+  .warn{font-size:13px;color:#ffd79a;background:#2a2216;border-left:3px solid #b8862f;border-radius:0 8px 8px 0;padding:11px 14px;margin:12px 0 0}
+  .lead{font-size:13.5px;color:#b9cbe0;margin:0 0 6px}
+  a{color:var(--accent);text-decoration:none}
+  .foot{color:#7d92ac;font-size:12.5px;text-align:center;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PID 整定公式</h1>
+  <p class="sub">符号版，只有关系，不带任何数值。所有量按中控 DCS 口径：PB 为比例度 %，TI、TD 为秒。<a href="./calculator.html">要直接出数 → 计算器</a></p>
+
+  <!-- 1 -->
+  <div class="card">
+    <h2>一、比例度与增益 <i>两者的互换</i></h2>
+    <p class="lead">DCS 里填的是比例度，算式里用的是增益，两者互为倒数关系，差 100 倍。</p>
+    <div class="f">
+      <span class="v">K<span class="sub2">c</span></span>
+      <span class="op">=</span>
+      <span class="frac"><span class="num">100</span><span class="den"><span class="v">PB</span></span></span>
+      <span class="op">&nbsp;&nbsp;⇔&nbsp;&nbsp;</span>
+      <span class="v">PB</span>
+      <span class="op">=</span>
+      <span class="frac"><span class="num">100</span><span class="den"><span class="v">K<span class="sub2">c</span></span></span></span>
+    </div>
+    <div class="note">比例度越大，同样偏差下输出的动作越小，回路越"软"；比例度小到某个程度，回路就自己振起来。</div>
+  </div>
+
+  <!-- 2 -->
+  <div class="card">
+    <h2>二、PID 基本算式 <i>位置式</i></h2>
+    <div class="f">
+      <span class="v">u</span><span class="op">(</span><span class="v">t</span><span class="op">) = </span>
+      <span class="v">K<span class="sub2">c</span></span>
+      <span class="op">·</span>
+      <span class="op">[</span>
+      <span class="v">e</span><span class="op">(</span><span class="v">t</span><span class="op">) + </span>
+      <span class="frac"><span class="num">1</span><span class="den"><span class="v">T<span class="sub2">I</span></span></span></span>
+      <span class="op"><span class="sum">∫</span></span>
+      <span class="v">e</span><span class="op">(</span><span class="v">t</span><span class="op">)</span><span class="op">d</span><span class="v">t</span>
+      <span class="op">+ </span>
+      <span class="v">T<span class="sub2">D</span></span>
+      <span class="frac"><span class="num"><span class="op">d</span><span class="v">e</span></span><span class="den"><span class="op">d</span><span class="v">t</span></span></span>
+      <span class="op">]</span>
+    </div>
+    <div class="dl">
+      <dt>e(t)</dt><dd>偏差 = 设定值 SV − 测量值 PV（正作用/反作用由回路方向决定）</dd>
+      <dt>T<sub>I</sub></dt><dd>积分时间：越小，积分越"急"，消除余差越快，也越容易振</dd>
+      <dt>T<sub>D</sub></dt><dd>微分时间：只在被调量变化时起作用，压差/压力/流量一般不投</dd>
+    </div>
+    <p class="lead" style="margin-top:10px">工程上 DCS 实际执行的是增量式（每次只算增量再累加），等效关系为：</p>
+    <div class="f">
+      <span class="op">Δ</span><span class="v">u</span>
+      <span class="op">= </span><span class="v">K<span class="sub2">c</span></span>
+      <span class="op">[ (</span><span class="v">e<span class="sub2">k</span></span><span class="op"> − </span><span class="v">e<span class="sub2">k−1</span></span><span class="op">) + </span>
+      <span class="frac"><span class="num"><span class="op">Δ</span><span class="v">t</span></span><span class="den"><span class="v">T<span class="sub2">I</span></span></span></span>
+      <span class="v">e<span class="sub2">k</span></span>
+      <span class="op"> + </span>
+      <span class="frac"><span class="num"><span class="v">T<span class="sub2">D</span></span></span><span class="den"><span class="op">Δ</span><span class="v">t</span></span></span>
+      <span class="op">(</span><span class="v">e<span class="sub2">k</span></span><span class="op"> − 2</span><span class="v">e<span class="sub2">k−1</span></span><span class="op"> + </span><span class="v">e<span class="sub2">k−2</span></span><span class="op">) ]</span>
+    </div>
+    <div class="note">所以 TI 的单位必须和 Δt（采样周期）一致。中控里 TI/TD 一律选<b>秒</b>，别混分钟。</div>
+  </div>
+
+  <!-- 3 -->
+  <div class="card">
+    <h2>三、从趋势图取两个量 <i>图解法</i></h2>
+    <p class="lead">整定只需要两个现场量：<b>振荡一个周期用多久</b>、<b>振成什么样</b>。周期靠数峰，别去量单个波峰。</p>
+    <div class="f">
+      <span class="v">T</span><span class="op"> = </span>
+      <span class="frac"><span class="num"><span class="op">Δ</span><span class="v">t</span></span><span class="den"><span class="v">N</span><span class="op"> − 1</span></span></span>
+    </div>
+    <div class="dl">
+      <dt>N</dt><dd>你在曲线上数到的波峰个数</dd>
+      <dt>Δt</dt><dd>第一个峰到最后一个峰跨越的时间（拿横轴刻度换算）</dd>
+      <dt>T</dt><dd>一个完整周期的秒数；峰太密就多数组，N 越大越准</dd>
+    </div>
+    <p class="lead" style="margin-top:12px">振幅换算成工程单位：</p>
+    <div class="f">
+      <span class="v">A</span><span class="op"> = </span>
+      <span class="frac"><span class="num">1</span><span class="den">2</span></span>
+      <span class="op">·</span><span class="v">S</span>
+      <span class="op">·</span>
+      <span class="frac"><span class="num"><span class="op">Δ</span><span class="v">h</span></span><span class="den"><span class="v">H</span></span></span>
+    </div>
+    <div class="dl">
+      <dt>Δh / H</dt><dd>曲线上峰到谷的高度 ÷ 图区总高度（即占满量程的百分比）</dd>
+      <dt>S</dt><dd>该测点的工程量程（MPa / kPa / ℃ / t·h⁻¹ …）</dd>
+      <dt>A</dt><dd>实际振幅（±值）</dd>
+    </div>
+    <p class="lead" style="margin-top:12px">判断振型：峰高<b>始终不变</b>为等幅振荡；峰高<b>逐次递减、第四峰约为首峰的四分之一</b>为 4:1 衰减。</p>
+  </div>
+
+  <!-- 4 -->
+  <div class="card">
+    <h2>四、临界比例度法 <i>等幅振荡时用</i></h2>
+    <p class="lead">回路已在等幅振荡，说明它此刻正处在临界点上，所以当前的 PB 就是 PBk、当前的周期就是 Tk，不必再试验。</p>
+    <table>
+      <thead><tr><th>控制规律</th><th>比例度 PB</th><th>积分时间 TI</th><th>微分时间 TD</th></tr></thead>
+      <tbody>
+        <tr><td>P</td><td><b>2·PBk</b></td><td>—</td><td>—</td></tr>
+        <tr><td>PI</td><td><b>2.2·PBk</b></td><td><b>0.85·Tk</b></td><td>—</td></tr>
+        <tr><td>PID</td><td><b>1.7·PBk</b></td><td><b>0.5·Tk</b></td><td><b>0.125·Tk</b></td></tr>
+      </tbody>
+    </table>
+    <div class="note">同一条思路的三个变体：把 PB 放大 2 倍最保守，放大 1.7 倍最激进；压差、压力、流量只走 PI 那一行。</div>
+  </div>
+
+  <!-- 5 -->
+  <div class="card">
+    <h2>五、衰减曲线法 <i>不敢让装置真振就用这个</i></h2>
+    <p class="lead">调成 4:1 衰减（第二峰≈首峰/4），记下此时的 PBs 与两峰间隔 Ts。</p>
+    <table>
+      <thead><tr><th>控制规律</th><th>比例度 PB</th><th>积分时间 TI</th><th>微分时间 TD</th></tr></thead>
+      <tbody>
+        <tr><td>P</td><td><b>1.0·PBs</b></td><td>—</td><td>—</td></tr>
+        <tr><td>PI</td><td><b>1.2·PBs</b></td><td><b>0.5·Ts</b></td><td>—</td></tr>
+        <tr><td>PID</td><td><b>0.8·PBs</b></td><td><b>0.3·Ts</b></td><td><b>0.1·Ts</b></td></tr>
+      </tbody>
+    </table>
+    <div class="note">两法同源：4:1 衰减对应的就是临界点附近的一个固定比例，衰减法只是把"振到等幅"这一步停在半路。</div>
+  </div>
+
+  <!-- 6 -->
+  <div class="card">
+    <h2>六、两个经验约束 <i>没时间做试验时的兜底</i></h2>
+    <div class="f">
+      <span class="v">T<span class="sub2">I</span></span><span class="op"> ≈ </span>
+      <span class="v">T<span class="sub2">L</span></span>
+      <span class="op">&nbsp;&nbsp;（滞后为主的对象，如温度）</span>
+    </div>
+    <div class="f">
+      <span class="v">T<span class="sub2">I</span></span><span class="op"> ≈ </span>
+      <span class="v">T<span class="sub2">/</span></span>
+      <span class="op">、</span>
+      <span class="v">T<span class="sub2">D</span></span><span class="op"> ≈ </span>
+      <span class="v">T<span class="sub2">/</span></span><span class="op">8</span>
+    </div>
+    <div class="dl">
+      <dt>T<sub>L</sub></dt><dd>对象的纯滞后时间（从阀门动作到 PV 开始变化的那段"死时间"）</dd>
+      <dt>T</dt><dd>由图解法量到的振荡周期</dd>
+    </div>
+    <div class="warn">凡带"快"字的回路（流量、压力、压差）都不投微分：测量噪声经过微分会被放大成阀门的高频抖动，看起来像振荡，其实是自己搓出来的。</div>
+  </div>
+
+  <!-- 7 -->
+  <div class="card">
+    <h2>七、串级回路 <i>两层怎么分工</i></h2>
+    <div class="dl">
+      <dt>副回路</dt><dd>先投、投纯比例（或短积分），PB 小、动作快，负责压住进入副环的扰动</dd>
+      <dt>主回路</dt><dd>后投，PB 大、TI 长，只负责把被调量拉回设定值</dd>
+      <dt>时间分离</dt><dd>主回路 TI 至少为副回路 TI 的 3 倍以上，否则两层会互相"打架"，表现为周期很长的低频摆动</dd>
+      <dt>投运顺序</dt><dd>副环自动 → 主环手动跟踪 → 主环投自动；拆的顺序相反</dd>
+    </div>
+  </div>
+
+  <!-- 8 -->
+  <div class="card">
+    <h2>八、参数之外的四个坑 <i>调不动的真正原因</i></h2>
+    <div class="dl">
+      <dt>阀门粘滞</dt><dd>波形呈规则锯齿、周期很短、振型几乎不变——这是阀杆卡涩，PB 放大只能压小振幅，根治要修阀/换定位器</dd>
+      <dt>输出饱和</dt><dd>MV 长时间顶在 0% 或 100%，积分会积成一大坨，回程必甩一次大动作；抗积分饱和（限幅/外部复位）必须开</dd>
+      <dt>量程不匹配</dt><dd>阀门选大了，最小可调量大于工艺允许波动，回路在开度 0~5% 之间来回跳，任何参数都救不了</dd>
+      <dt>测量滞后与噪声</dt><dd>引压管堵塞、变送器阻尼过小，都会让 PB 一放小就振；先确认测量本身干净，再动参数</dd>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>九、口径速查</h2>
+    <div class="dl">
+      <dt>PB</dt><dd>比例度，单位 %，与增益成倒数，公式里用 <span class="v">K<span class="sub2">c</span></span></dd>
+      <dt>TI</dt><dd>积分时间，单位<b>秒</b>；也有厂家用"积分速度/重复次数每分钟"，换算为 <span class="v">T<span class="sub2">I</span></span> = 60 / 重复次数</dd>
+      <dt>TD</dt><dd>微分时间，单位<b>秒</b>；微分增益 Kd 通常固定，不在整定范围</dd>
+      <dt>正/反作用</dt><dd>先定方向再定参数：PV 上升需要 MV 上升为正作用，反之反作用</dd>
+    </div>
+  </div>
+
+  <p class="foot">公式只给关系，数值要落到你自己的装置上。需要直接出数：<a href="./calculator.html">整定计算器</a></p>
+</div>
+</body>
+</html>
